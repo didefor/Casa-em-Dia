@@ -20,7 +20,7 @@ O login é o da tela original (login + senha). Por trás, o Supabase Auth entra 
 vira `login@casa-em-dia.local`. Acessos são criados pelo administrador em **Acessos**, por funções do banco
 (`criar_acesso`, `alterar_acesso`, `excluir_acesso`), sem precisar da chave secreta do Supabase.
 
-## WhatsApp (agente Rai no OpenClaw)
+## WhatsApp (agente Cora no OpenClaw)
 - O usuário liga o número em **Meu perfil → WhatsApp** e manda o código `CASA 123456` para o agente.
 - O agente usa o MCP `/mcp/whatsapp` com `Authorization: Bearer <WHATSAPP_AGENT_KEY>` e passa `telefone` em toda chamada.
 - O site cria uma chave de IA só para aquele número e guarda cifrada (AES-GCM, `WHATSAPP_CHAVE_MESTRA`, só na Vercel).

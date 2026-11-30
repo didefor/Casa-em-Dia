@@ -6,7 +6,7 @@
 
 ## Objetivo
 - Zerar o OpenClaw do servidor (container `openclaw`, imagem `ghcr.io/openclaw/openclaw:2026.9.6`, portas 18789 e 18790).
-- Um agente só, a **Rai do Casa em Dia**, que atende os usuários do Casa em Dia pelo WhatsApp (chip dedicado).
+- Um agente só, a **Cora** (agente do Casa em Dia), que atende os usuários do Casa em Dia pelo WhatsApp (chip dedicado).
 - Sem e-mail, sem Google, sem agenda, sem rodar comandos. Só as ferramentas do Casa em Dia (MCP).
 - Workspace com backup num **repositório novo** (ex.: `didefor/casa-em-dia-agente`, privado, criado pelo Diego).
 - A Rai antiga fica quieta: o workspace dela já está no GitHub (`didefor/RAI`).
@@ -36,7 +36,7 @@ openclaw onboard            # escolher o provedor/modelo de IA (pedir ao Diego q
 - Modelo: preferir um modelo forte em ferramentas (mexe com dinheiro). Modelos pequenos locais erram valor e conta.
 - **Não** conectar e-mail, Google (gog), Tavily, navegador nem Telegram, a não ser que o Diego peça.
 
-## 3. Workspace da Rai do Casa em Dia
+## 3. Workspace da Cora (agente do Casa em Dia)
 - Arquivos prontos: repositório `didefor/RAI`, branch `claude/lucid-lamport-hge9p7`, pasta `agentes/casa-em-dia-whatsapp/`
   (`AGENTS.md`, `SOUL.md`, `IDENTITY.md`, `openclaw-casa-em-dia.json5`, `README.md`).
 - Copie `AGENTS.md`, `SOUL.md` e `IDENTITY.md` para o workspace padrão (`openclaw config file` / docs de workspace),
