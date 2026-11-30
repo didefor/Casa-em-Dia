@@ -2667,6 +2667,7 @@ async function viewPerfil(d) {
 
 async function viewAcessos(d) {
   state.users = await api('users');
+  state.convites = await api('convites').catch(() => []);
   const roles = state.roles || {};
   const pend = state.users.filter((u) => u.pending);
   return `${pend.length ? `<section class="panel pending-box">
@@ -2675,7 +2676,8 @@ async function viewAcessos(d) {
       <div style="display:flex;gap:6px"><button class="btn sm primary" data-edit-user="${u.id}">Aprovar…</button></div></div>`).join('')}</div>
   </section>` : ''}
   <section class="panel">
-    <div class="page-head"><h2>Acessos da conta</h2><button class="btn sm primary" id="newUserBtn">+ Novo acesso</button></div>
+    <div class="page-head"><h2>Acessos da conta</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sm" id="inviteBtn">Convidar por link</button><button class="btn sm primary" id="newUserBtn">+ Novo acesso</button></div></div>
+    ${state.convites.length ? `<div class="label-caps">Convites esperando</div><div class="rows">${state.convites.map((cv) => `<div class="row"><div style="min-width:0"><b class="small">${esc(cv.pessoa || 'Pessoa nova')}</b> <span class="pill gray">${esc(cv.nivel_label)}</span><div class="muted small">vale até ${esc(String(cv.expira).slice(0, 10).split('-').reverse().join('/'))}</div></div><button class="btn sm danger" data-del-convite="${cv.id}">Cancelar</button></div>`).join('')}</div>` : ''}
     <label class="field check-field" style="margin-top:8px"><input type="checkbox" id="allowSignup" ${state.signup ? 'checked' : ''}><span>Mostrar “Criar conta” na tela de login (desligado por padrão; os pedidos esperam sua aprovação e cada um ganha uma conta separada)</span></label>
     <p class="muted small" style="margin-top:6px">Cada acesso entra com login e senha próprios. <b>Dados da casa</b>: vê os mesmos dados que você (ligado a uma pessoa da casa). <b>Conta separada</b>: tem os próprios dados, começa vazia e ninguém mais vê, nem você.</p>
     <div class="rows">${state.users.filter((u) => !u.pending).map((u) => `
@@ -2943,6 +2945,34 @@ afterRender = function () {
   };
 };
 
+function openConvite() {
+  const form = $('#modalForm'); const dlg = $('#modal');
+  const comLogin = new Set((state.users || []).map((u) => u.person_id).filter(Boolean));
+  const livres = (state.data?.people || []).filter((p) => !comLogin.has(p.id));
+  const roles = state.roles || {};
+  form.innerHTML = `<h3>Convidar por link</h3>
+    <p class="muted small" style="margin:0">Mande o link para quem divide a casa com você. A pessoa entra com o Google ou cria um login, e já cai nos dados desta casa. O link vale 7 dias e funciona uma vez.</p>
+    <div class="field"><label for="cv_p">Quem é</label><select id="cv_p"><option value="">Pessoa nova (ela informa o nome)</option>${livres.map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select><span class="hint">Se você já cadastrou a pessoa em Nossa renda, escolha ela aqui.</span></div>
+    <div class="field"><label>Nível de acesso</label><div class="role-pick">${Object.entries(roles).map(([k, r]) => `<label class="role-opt"><input type="radio" name="cv_n" value="${k}" ${k === 'parceiro' ? 'checked' : ''}><span><b>${esc(r.label)}</b><small>${esc(r.desc)}</small></span></label>`).join('')}</div></div>
+    <div id="cvOut"></div><div class="error" id="formErr"></div>
+    <div class="form-actions"><div class="right"><button type="button" class="btn" id="cancelBtn">Fechar</button><button class="btn primary" id="cvGerar">Gerar link</button></div></div>`;
+  $('#cancelBtn').onclick = () => { dlg.close(); refresh(); };
+  form.oninput = null;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('convites', { method: 'POST', body: { pessoa_id: $('#cv_p').value || null, nivel: form.querySelector('input[name=cv_n]:checked')?.value } });
+      const msg = `Oi! Te convidei para a nossa casa no Casa em Dia, o app das nossas finanças. Entra por este link: ${r.url}`;
+      $('#cvOut').innerHTML = `<div class="token-box"><b>Link pronto</b><div class="token-row"><input id="cvUrl" readonly value="${esc(r.url)}"><button type="button" class="btn primary" id="cvCopiar">Copiar</button></div>
+        <a class="btn" style="margin-top:8px" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">Mandar pelo WhatsApp</a>
+        <small class="muted" style="display:block;margin-top:6px">Quem tiver o link entra na sua casa: mande só para a pessoa certa.</small></div>`;
+      $('#cvGerar').hidden = true;
+      $('#cvCopiar').onclick = async () => { try { await navigator.clipboard.writeText(r.url); toast('Link copiado'); } catch { $('#cvUrl').select(); toast('Selecionado: copie com Ctrl+C'); } };
+    } catch (err) { $('#formErr').textContent = err.message; }
+  };
+  dlg.showModal();
+}
+
 // WhatsApp em Meu perfil
 const _afterRenderWa = afterRender;
 afterRender = function () {
@@ -2958,6 +2988,11 @@ afterRender = function () {
     refresh();
   };
   const cc = $('#waCancel'); if (cc) cc.onclick = async () => { state.waCodigo = null; await api('whatsapp', { method: 'DELETE' }); refresh(); };
+  const ib = $('#inviteBtn'); if (ib) ib.onclick = openConvite;
+  document.querySelectorAll('[data-del-convite]').forEach((b) => { b.onclick = async () => {
+    if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Confirmar'; return; }
+    await api(`convites/${b.dataset.delConvite}`, { method: 'DELETE' }); toast('Convite cancelado'); refresh();
+  }; });
   const gOff = $('#ggOff'); if (gOff) gOff.onclick = async () => {
     if (!gOff.dataset.armed) { gOff.dataset.armed = '1'; gOff.textContent = 'Confirmar'; return; }
     state.ggCod = null;
@@ -2971,7 +3006,65 @@ afterRender = function () {
 };
 
 // ---------- início ----------
+// ---------- convite por link (/app#convite=CÓDIGO) ----------
+function conviteGuardado() {
+  const m = location.hash.match(/^#convite=([A-Za-z0-9_-]{20,})$/);
+  if (m) { try { sessionStorage.setItem('convite', m[1]); } catch { /* sem storage */ } history.replaceState(null, '', location.pathname); return m[1]; }
+  try { return sessionStorage.getItem('convite'); } catch { return null; }
+}
+const esquecerConvite = () => { try { sessionStorage.removeItem('convite'); } catch { /* sem storage */ } };
+async function showConvite(token) {
+  const pega = async (u) => { const r = await fetch(u, { credentials: 'same-origin' }); return r.ok ? r.json() : null; };
+  const [c, me, info] = await Promise.all([pega(`/api/convite/ver?token=${encodeURIComponent(token)}`), pega('/api/me'), pega('/api/login-info')]);
+  const head = `<div class="auth-brand">${LOGO}<div><b>Casa em Dia</b><small>Convite</small></div></div>`;
+  if (!c || c.status !== 'ok') {
+    const txt = { usado: 'Este convite já foi usado.', expirado: 'Este convite venceu. Peça um novo para quem te convidou.' }[c?.status] || 'Este convite não é válido.';
+    authScreen(`<div class="panel auth-card">${head}<h2>Convite</h2><div class="notice">${txt}</div><button class="btn primary" id="cvSair">Ir para o login</button></div>`);
+    $('#cvSair').onclick = () => { esquecerConvite(); start(); };
+    return;
+  }
+  const quem = esc(c.quem || 'Alguém'); const casa = esc(c.casa || 'uma casa');
+  const titulo = `<h2>${quem} te convidou para a ${casa}</h2><p class="muted small" style="margin:0">Você vai ver e lançar nos mesmos dados da casa${c.pessoa ? `, como <b>${esc(c.pessoa)}</b>` : ''}. Cada um com o próprio login e o próprio WhatsApp.</p>`;
+  if (c.ja_membro) { esquecerConvite(); return start(); }
+  if (me?.user) {
+    authScreen(`<div class="panel auth-card">${head}${titulo}
+      <div class="notice info">Você está conectado como <b>${esc(me.user.name)}</b> (${esc(me.user.login)}).</div>
+      <div class="error" id="cvErr"></div>
+      <button class="btn primary" id="cvAceitar">Entrar nesta casa</button>
+      <p class="small" style="margin:0;text-align:center"><button type="button" class="link-btn" id="cvOutra">Não sou eu: usar outra conta</button></p></div>`);
+    $('#cvAceitar').onclick = async () => {
+      try { await api('convite/aceitar', { method: 'POST', body: { token } }); esquecerConvite(); toast('Pronto, você entrou na casa'); start(); } catch (err) { $('#cvErr').textContent = err.message; }
+    };
+    $('#cvOutra').onclick = async () => { await fetch('/api/logout', { method: 'POST' }); showConvite(token); };
+    return;
+  }
+  authScreen(`<form class="panel auth-card" id="cvForm">${head}${titulo}
+    ${info?.google ? GOOGLE_BTN('Entrar com o Google').replace('<div class="auth-ou"><span>ou</span></div>', '') + '<div class="auth-ou"><span>ou crie um login</span></div>' : ''}
+    <div class="field"><label for="cv_nome">Seu nome</label><input id="cv_nome" value="${esc(c.pessoa || '')}" autocomplete="name" required></div>
+    <div class="field"><label for="cv_login">Login</label><input id="cv_login" autocomplete="username" autocapitalize="none" required></div>
+    <div class="form-row">
+      <div class="field"><label for="cv_pass">Senha</label><input id="cv_pass" type="password" minlength="6" autocomplete="new-password" required></div>
+      <div class="field"><label for="cv_pass2">Repita a senha</label><input id="cv_pass2" type="password" minlength="6" autocomplete="new-password" required></div>
+    </div>
+    <label class="of-check small"><input type="checkbox" id="cv_terms" required> <span>Li e aceito a <a href="privacidade.html" target="_blank" rel="noopener">política de privacidade e os termos de uso</a></span></label>
+    <div class="error" id="cvErr"></div>
+    <button class="btn primary">Criar login e entrar na casa</button>
+    <p class="small" style="margin:0;text-align:center"><button type="button" class="link-btn" id="cvLogin">Já tenho login: entrar</button></p>
+  </form>`);
+  $('#cvLogin').onclick = () => showLogin(`Entre para aceitar o convite de ${c.quem || 'quem te convidou'}.`);
+  $('#cvForm').onsubmit = async (e) => {
+    e.preventDefault();
+    if ($('#cv_pass').value !== $('#cv_pass2').value) { $('#cvErr').textContent = 'As senhas não conferem'; return; }
+    try {
+      await api('convite/criar-conta', { method: 'POST', body: { token, name: $('#cv_nome').value, login: $('#cv_login').value, password: $('#cv_pass').value } });
+      esquecerConvite(); start();
+    } catch (err) { $('#cvErr').textContent = err.message; }
+  };
+}
+
 async function start() {
+  const conviteAberto = conviteGuardado();
+  if (conviteAberto) return showConvite(conviteAberto);
   try {
     const me = await api('me');
     if (me.setup) return showSetup();
